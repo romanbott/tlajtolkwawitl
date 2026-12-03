@@ -1,0 +1,15 @@
+# Archivos compilados
+*.out
+*.o
+
+# Build files de rust
+target
+
+# Logs
+*.log
+
+# Profiling data
+perf.data*
+
+# Cargo lock por que es biblioteca
+Cargo.lock
