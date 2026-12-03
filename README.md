@@ -13,6 +13,8 @@ The name combines `tlajtol` ("word, language") and `kwawitl` ("tree").
 Early extraction. The toy language, type checker and code generator from
 `toycomp` are not part of this repository.
 
+The toolkit is std-only and has no external runtime dependencies.
+
 ## License
 
 MIT

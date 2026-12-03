@@ -4,8 +4,6 @@ use crate::automata::NDFA;
 
 use super::tagged_ndfa::TaggedNDFA;
 
-use itertools::Itertools;
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct LabeledArrow {
     label: char,
@@ -88,14 +86,25 @@ impl DTable {
         groups
             .iter()
             .map(|source| {
+                let Some(&state) = source.first() else {
+                    return Vec::new();
+                };
+
+                let mut transitions = Vec::new();
+
                 alphabet
                     .iter()
-                    .cartesian_product(groups.iter().enumerate())
-                    .filter_map(|(c, (i, g))| {
-                        self.move_c(*source.first().unwrap(), *c)
-                            .and_then(|moved| g.contains(&moved).then_some((*c, i)))
-                    })
-                    .collect()
+                    .filter_map(|c| self.move_c(state, *c).map(|moved| (moved, *c)))
+                    .for_each(|(moved, c)| {
+                        for (i, group) in groups.iter().enumerate() {
+                            if group.contains(&moved) {
+                                transitions.push((c, i));
+                                break;
+                            }
+                        }
+                    });
+
+                transitions
             })
             .collect()
     }
