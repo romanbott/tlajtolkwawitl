@@ -2,6 +2,12 @@ use core::fmt;
 
 use crate::lexer::Token;
 
+#[derive(Debug, Clone, Copy)]
+pub struct ProductionRef<'a> {
+    pub lhs: &'a str,
+    pub rhs: &'a [&'a str],
+}
+
 #[derive(Debug)]
 pub enum TreeBuilderError {
     ShiftError(String),

@@ -11,7 +11,7 @@ use crate::{
     grammar::{Grammar, Production, Symbol},
     lalr::{LALRAction, LALRAutomaton, ParseError},
     lexer::Token,
-    tree_builder::TreeBuilder,
+    tree_builder::{ProductionRef, TreeBuilder},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +33,7 @@ pub struct Table {
     pub goto: &'static [u16],
     pub prod_lhs: &'static [u16],
     pub prod_rhs_len: &'static [u16],
+    pub prod_rhs: &'static [&'static [&'static str]],
     /// Raw token tags, e.g. `IF`, `IDENTIFIER`, `<END>`.
     pub terminal_tags: &'static [&'static str],
     /// Non-terminal names, indexed by production LHS id.
@@ -127,6 +128,7 @@ pub struct TableData {
     pub goto: Vec<u16>,
     pub prod_lhs: Vec<u16>,
     pub prod_rhs_len: Vec<u16>,
+    pub prod_rhs: Vec<Vec<String>>,
     pub terminal_tags: Vec<String>,
     pub nonterminal_names: Vec<String>,
 }
@@ -205,6 +207,14 @@ impl TableData {
         debug_assert_eq!(prod_lhs.len(), n_prods);
         debug_assert_eq!(prod_rhs_len.len(), n_prods);
 
+        let prod_rhs: Vec<Vec<String>> = grammar
+            .productions
+            .iter()
+            .map(|production| production.right.iter().map(symbol_name).collect())
+            .collect();
+
+        debug_assert_eq!(prod_rhs.len(), n_prods);
+
         TableData {
             initial_state: lalr.initial_state as u16,
             n_terminals,
@@ -213,6 +223,7 @@ impl TableData {
             goto,
             prod_lhs,
             prod_rhs_len,
+            prod_rhs,
             terminal_tags: terminals.iter().map(symbol_name).collect(),
             nonterminal_names: nonterminals.iter().map(symbol_name).collect(),
         }
@@ -255,6 +266,19 @@ impl TableData {
         writeln!(out, "    prod_lhs: &{:?},", self.prod_lhs).unwrap();
         writeln!(out, "    prod_rhs_len: &{:?},", self.prod_rhs_len).unwrap();
 
+        out.push_str("    prod_rhs: &[\n");
+        for rhs in &self.prod_rhs {
+            out.push_str("        &[");
+            for (i, symbol) in rhs.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                write!(out, "{symbol:?}").unwrap();
+            }
+            out.push_str("],\n");
+        }
+        out.push_str("    ],\n");
+
         out.push_str("    terminal_tags: &[");
         for (i, tag) in self.terminal_tags.iter().enumerate() {
             if i > 0 {
@@ -294,5 +318,30 @@ fn action_source(action: Action) -> String {
         Action::Shift(state) => format!("Action::Shift({state})"),
         Action::Reduce(prod) => format!("Action::Reduce({prod})"),
         Action::Accept => "Action::Accept".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Action, TableData};
+
+    #[test]
+    fn rust_source_includes_prod_rhs() {
+        let data = TableData {
+            initial_state: 0,
+            n_terminals: 1,
+            n_nonterminals: 1,
+            action: vec![Action::Error],
+            goto: vec![u16::MAX],
+            prod_lhs: vec![0],
+            prod_rhs_len: vec![1],
+            prod_rhs: vec![vec!["S".to_string()]],
+            terminal_tags: vec!["a".to_string()],
+            nonterminal_names: vec!["Start".to_string()],
+        };
+
+        let source = data.to_rust_source("tlajtol");
+        assert!(source.contains("prod_rhs"));
+        assert!(source.contains("&[\"S\"]"));
     }
 }

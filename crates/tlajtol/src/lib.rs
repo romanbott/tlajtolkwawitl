@@ -39,5 +39,6 @@ pub use table::Table;
 pub use table::TableData;
 pub use tree_builder::BasicTreeBuilder;
 pub use tree_builder::Node;
+pub use tree_builder::ProductionRef;
 pub use tree_builder::TreeBuilder;
 pub use tree_builder::TreeBuilderError;
