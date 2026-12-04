@@ -420,6 +420,38 @@ mod tests {
         assert!(dfa.accept("aaaacbc"));
         assert!(!dfa.accept("aa"));
     }
+    #[test]
+    fn test_dfa_char_class() {
+        let dfa = DFA::from_regex("[a-c]+");
+
+        assert!(dfa.accept("a"));
+        assert!(dfa.accept("abc"));
+        assert!(dfa.accept("ccba"));
+        assert!(!dfa.accept(""));
+        assert!(!dfa.accept("d"));
+        assert!(!dfa.accept("abd"));
+    }
+
+    #[test]
+    fn test_dfa_negated_char_class() {
+        let dfa = DFA::from_regex("x[^ab]y");
+
+        assert!(dfa.accept("xcy"));
+        assert!(dfa.accept("x y"));
+        assert!(!dfa.accept("xay"));
+        assert!(!dfa.accept("xby"));
+        assert!(!dfa.accept("xy"));
+    }
+
+    #[test]
+    fn test_dfa_digit_class() {
+        let dfa = DFA::from_regex("[0-9]+");
+
+        assert!(dfa.accept("0"));
+        assert!(dfa.accept("123"));
+        assert!(!dfa.accept("12a"));
+        assert!(!dfa.accept(""));
+    }
 }
 
 #[cfg(test)]

@@ -203,6 +203,16 @@ impl NDFA {
         }
     }
 
+    fn from_char_class(chars: &[char]) -> NDFA {
+        let arrows = chars.iter().map(|c| Arrow::Labeled((*c, 1))).collect();
+
+        NDFA {
+            table: NDTable(vec![arrows, vec![]]),
+            initial_state: 0,
+            final_state: 1,
+        }
+    }
+
     /// Creates an NFA from a regular expression string by first converting the
     /// regex to a sequence of `Atom`s using the Shunting-yard algorithm.
     pub fn from_regex(regex: &str) -> NDFA {
@@ -245,6 +255,9 @@ impl NDFA {
                 // TODO: Improve error handling
                 RegexToken::OpenParen => unreachable!(),
                 RegexToken::CloseParen => unreachable!(),
+                RegexToken::CharClass(chars) => {
+                    automatons.push(NDFA::from_char_class(&chars));
+                }
             }
         }
 
@@ -756,5 +769,76 @@ mod tests_adrian {
         for input in rejected {
             assert!(!aut.accept(input));
         }
+    }
+
+    #[test]
+    fn test_from_char_class() {
+        let aut = NDFA::from_char_class(&['a', 'b', 'c']);
+
+        assert!(aut.accept("a"));
+        assert!(aut.accept("b"));
+        assert!(aut.accept("c"));
+        assert!(!aut.accept("d"));
+        assert!(!aut.accept(""));
+        assert!(!aut.accept("ab"));
+    }
+    #[test]
+    fn test_char_class_range() {
+        let aut = NDFA::from_regex("[a-c]+");
+
+        assert!(aut.accept("a"));
+        assert!(aut.accept("abc"));
+        assert!(aut.accept("ccba"));
+        assert!(!aut.accept(""));
+        assert!(!aut.accept("d"));
+        assert!(!aut.accept("abd"));
+    }
+
+    #[test]
+    fn test_negated_char_class() {
+        let aut = NDFA::from_regex("[^a]");
+
+        assert!(aut.accept(" "));
+        assert!(aut.accept("~"));
+        assert!(!aut.accept("a"));
+        assert!(!aut.accept("\n"));
+    }
+
+    #[test]
+    fn test_negated_char_class_in_context() {
+        let aut = NDFA::from_regex("x[^ab]y");
+
+        assert!(aut.accept("xcy"));
+        assert!(aut.accept("x y"));
+        assert!(!aut.accept("xay"));
+        assert!(!aut.accept("xby"));
+        assert!(!aut.accept("xy"));
+    }
+    #[test]
+    fn test_escaped_literals() {
+        assert!(NDFA::from_regex(r"\\").accept("\\"));
+        assert!(NDFA::from_regex(r"\[").accept("["));
+        assert!(NDFA::from_regex(r"\]").accept("]"));
+    }
+
+    #[test]
+    fn test_char_class_escaped_bracket_and_backslash() {
+        let bracket = NDFA::from_regex(r"[\]]");
+        assert!(bracket.accept("]"));
+        assert!(!bracket.accept("["));
+
+        let backslash = NDFA::from_regex(r"[\\]");
+        assert!(backslash.accept("\\"));
+        assert!(!backslash.accept("/"));
+    }
+
+    #[test]
+    fn test_char_class_literal_dash() {
+        let aut = NDFA::from_regex(r"[a\-c]");
+
+        assert!(aut.accept("a"));
+        assert!(aut.accept("-"));
+        assert!(aut.accept("c"));
+        assert!(!aut.accept("b"));
     }
 }

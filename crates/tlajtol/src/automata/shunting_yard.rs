@@ -1,9 +1,12 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
+use std::iter::Peekable;
+use std::ops::RangeInclusive;
+use std::str::Chars;
 
 /// Represents a token in a regular expression.
 ///
 /// This enum includes literal characters and all supported operators.
-#[derive(Debug, PartialEq, Clone, Copy)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum RegexToken {
     /// The Kleene star operator (`*`), for zero or more repetitions.
     Kleene,
@@ -21,12 +24,14 @@ pub enum RegexToken {
     CloseParen,
     /// A literal character.
     Character(char),
+    /// List of literal characters.
+    CharClass(Vec<char>),
 }
 
 impl RegexToken {
     /// Checks if the token is an operator.
     fn is_operator(&self) -> bool {
-        !matches!(self, RegexToken::Character(_))
+        !matches!(self, RegexToken::Character(_) | RegexToken::CharClass(_))
     }
 
     /// Returns the precedence of an operator. Higher numbers mean higher precedence.
@@ -41,6 +46,7 @@ impl RegexToken {
             RegexToken::OpenParen => 5,
             RegexToken::CloseParen => 5,
             RegexToken::Character(_) => 0,
+            RegexToken::CharClass(_) => 0,
         }
     }
 }
@@ -91,49 +97,49 @@ fn is_escapable(input: &char) -> bool {
 fn explicit_concat(input: &str) -> Vec<RegexToken> {
     let mut chars = input.chars().peekable();
     let mut output: Vec<RegexToken> = Vec::new();
+    let mut previous_can_end = false;
 
-    while let Some(current_char) = chars.next() {
-        // Handle escape sequences
-        if (current_char == '\\') && chars.peek().map(is_escapable).unwrap_or(false) {
-            let escaped_char = chars.next().unwrap();
-            if is_white_space_esc(&escaped_char) {
-                let token = match escaped_char {
-                    'n' => RegexToken::Character('\n'),
-                    't' => RegexToken::Character('\t'),
-                    'r' => RegexToken::Character('\r'),
-                    _ => unreachable!("Only white spaces escape characters are: t n r"),
-                };
-                output.push(token);
-            } else {
-                output.push(RegexToken::Character(escaped_char));
-            }
+    while let Some(c) = chars.next() {
+        let token = if c == '[' {
+            RegexToken::CharClass(parse_char_class(&mut chars))
+        } else if c == '\\' {
+            parse_escape(&mut chars)
         } else {
-            output.push((&current_char).into());
+            RegexToken::from(&c)
+        };
+
+        let current_can_start = matches!(
+            &token,
+            RegexToken::Character(_) | RegexToken::CharClass(_) | RegexToken::OpenParen
+        );
+
+        if previous_can_end && current_can_start {
+            output.push(RegexToken::Concat);
         }
 
-        // TODO; refactor
-        if let Some(&next_char) = chars.peek() {
-            let should_insert_concat =
-                // Case 1: Concatenation of two non-operators (e.g., "ab")
-                (!is_operator(&current_char) && !is_operator(&next_char))
-                // Case 2: Concatenation after a closing parenthesis (e.g., "(a)b")
-                || (current_char == ')' && !is_operator(&next_char))
-                // Case 3: Concatenation after a unary operator (e.g., "a*b")
-                || (is_unary(&current_char) && !is_operator(&next_char))
-                // Case 4: Concatenation of a closing parenthesis and an opening parenthesis (e.g., "(a)(b)")
-                || (current_char == ')' && next_char == '(')
-                // Case 5: Concatenation of a unary operator and an opening parenthesis (e.g., "a*(b)")
-                || (is_unary(&current_char) && next_char == '(')
-                // Case 6: Concatenation of a not operator and an opening parenthesis (e.g., "a*(b)")
-                || (!is_operator(&current_char) && next_char == '(');
+        previous_can_end = matches!(
+            &token,
+            RegexToken::Character(_)
+                | RegexToken::CharClass(_)
+                | RegexToken::CloseParen
+                | RegexToken::Kleene
+                | RegexToken::PositiveClosure
+                | RegexToken::Optional
+        );
 
-            if should_insert_concat {
-                output.push(RegexToken::Concat);
-            }
-        }
+        output.push(token);
     }
 
     output
+}
+
+fn parse_escape(chars: &mut Peekable<Chars<'_>>) -> RegexToken {
+    match chars.next().expect("trailing backlash in regex") {
+        'n' => RegexToken::Character('\n'),
+        't' => RegexToken::Character('\t'),
+        'r' => RegexToken::Character('\r'),
+        other => RegexToken::Character(other),
+    }
 }
 
 /// Implements the Shunting-yard algorithm to convert infix to postfix (RPN).
@@ -171,8 +177,8 @@ impl ShuntingYard {
     /// Handles the logic for processing an operator, based on its precedence
     /// and the state of the operator stack.
     fn process_operator(&mut self, current: RegexToken) {
-        match &current {
-            RegexToken::OpenParen => self.operator_stack.push(current),
+        match current {
+            RegexToken::OpenParen => self.operator_stack.push(RegexToken::OpenParen),
             RegexToken::CloseParen => {
                 while let Some(a) = self.operator_stack.pop() {
                     if matches!(a, RegexToken::OpenParen) {
@@ -182,25 +188,25 @@ impl ShuntingYard {
                     }
                 }
             }
-            RegexToken::Character(_) => {
+            RegexToken::Character(_) | RegexToken::CharClass(_) => {
                 unreachable!("There should not be Character's in the operator stack")
             }
-            current => {
+            other => {
                 while let Some(a) = self.operator_stack.pop() {
                     if matches!(a, RegexToken::OpenParen) {
                         self.operator_stack.push(a);
-                        self.operator_stack.push(*current);
+                        self.operator_stack.push(other.clone());
                         break;
-                    } else if a.precedence() >= current.precedence() {
+                    } else if a.precedence() >= other.precedence() {
                         self.output.push_back(a);
                     } else {
                         self.operator_stack.push(a);
-                        self.operator_stack.push(*current);
+                        self.operator_stack.push(other.clone());
                         break;
                     }
                 }
                 if self.operator_stack.is_empty() {
-                    self.operator_stack.push(*current);
+                    self.operator_stack.push(other);
                 }
             }
         }
@@ -214,6 +220,77 @@ impl ShuntingYard {
         while let Some(operator) = self.operator_stack.pop() {
             self.output.push_back(operator);
         }
+    }
+}
+
+const PRINTABLE_ASCII: RangeInclusive<char> = ' '..='~';
+
+fn parse_char_class(chars: &mut Peekable<Chars>) -> Vec<char> {
+    let negated = if let Some(&'^') = chars.peek() {
+        chars.next();
+        true
+    } else {
+        false
+    };
+
+    let mut set = BTreeSet::new();
+
+    loop {
+        let c = chars.next().expect("unterminated character class");
+
+        if c == ']' {
+            break;
+        }
+
+        let start = if c == '\\' {
+            parse_char_class_escape(chars)
+        } else {
+            c
+        };
+
+        if Some(&'-') == chars.peek() {
+            let mut lookahead = chars.clone();
+            lookahead.next();
+
+            if let Some(&end_marker) = lookahead.peek()
+                && end_marker != ']'
+            {
+                chars.next();
+
+                let end = parse_class_char(chars);
+
+                assert!(start <= end, "invalid character range {start:?}-{end:?}");
+
+                for ch in start..=end {
+                    set.insert(ch);
+                }
+                continue;
+            }
+        }
+
+        set.insert(start);
+    }
+
+    if negated {
+        (PRINTABLE_ASCII).filter(|c| !set.contains(c)).collect()
+    } else {
+        set.into_iter().collect()
+    }
+}
+
+fn parse_class_char(chars: &mut Peekable<Chars<'_>>) -> char {
+    match chars.next().expect("unterminated character class") {
+        '\\' => parse_char_class_escape(chars),
+        c => c,
+    }
+}
+
+fn parse_char_class_escape(chars: &mut Peekable<Chars<'_>>) -> char {
+    match chars.next().expect("trailing backslash in character class") {
+        'n' => '\n',
+        't' => '\t',
+        'r' => '\r',
+        c => c,
     }
 }
 
@@ -424,6 +501,30 @@ mod tests {
             RegexToken::Union,
             RegexToken::Concat,
             RegexToken::Character('d'),
+            RegexToken::Concat,
+        ];
+        let mut st = ShuntingYard::new(input);
+        st.to_rpn();
+        assert_eq!(st.output, expected);
+    }
+
+    #[test]
+    fn test_sy_char_class() {
+        let input = "[a-c]";
+        let expected = vec![RegexToken::CharClass(vec!['a', 'b', 'c'])];
+        let mut st = ShuntingYard::new(input);
+        st.to_rpn();
+        assert_eq!(st.output, expected);
+    }
+
+    #[test]
+    fn test_sy_char_class_concat() {
+        let input = "a[0-9]b";
+        let expected = vec![
+            RegexToken::Character('a'),
+            RegexToken::CharClass(vec!['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']),
+            RegexToken::Concat,
+            RegexToken::Character('b'),
             RegexToken::Concat,
         ];
         let mut st = ShuntingYard::new(input);
