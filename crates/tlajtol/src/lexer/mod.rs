@@ -46,6 +46,8 @@ impl From<(&str, &str, usize, usize)> for Token {
 #[derive(Debug)]
 pub struct LexingError {
     pub position: usize,
+    pub line: usize,
+    pub column: usize,
     pub parsed_tokens: Vec<Token>,
     pub context: String,
 }
@@ -101,6 +103,8 @@ impl Lexer {
                 let context = rest.chars().take(10).collect::<String>();
                 return Err(LexingError {
                     position: token_begin,
+                    line,
+                    column,
                     parsed_tokens: tokens,
                     context,
                 });
@@ -443,5 +447,14 @@ mod tests {
         ];
 
         assert_eq!(expected_tokens, tokens);
+    }
+
+    #[test]
+    fn lexing_error_reports_line_and_column() {
+        let lex: Lexer = "ID->a|b\nWS->\\n".parse().unwrap();
+        let err = lex.consume("a\n@").unwrap_err();
+
+        assert_eq!(err.line, 1);
+        assert_eq!(err.column, 0);
     }
 }

@@ -130,6 +130,22 @@ pub enum ParseGrammarError {
     NoProductions,
 }
 
+impl fmt::Display for ParseGrammarError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidAlternative => write!(f, "invalid grammar alternative"),
+            Self::InvalidFormat => write!(f, "invalid grammar format"),
+            Self::InvalidLeftSide => write!(f, "invalid production left-hand side"),
+            Self::LeftRightSplit(line) => {
+                write!(f, "could not split production on '->': {line}")
+            }
+            Self::NoProductions => write!(f, "grammar contains no productions"),
+        }
+    }
+}
+
+impl std::error::Error for ParseGrammarError {}
+
 impl<'a> Grammar<'a> {
     /// Parses a string representation of a grammar into a `Grammar` struct.
     ///

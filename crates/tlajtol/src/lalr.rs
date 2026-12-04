@@ -1,3 +1,4 @@
+use core::fmt;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fmt::{Display, Formatter},
@@ -43,6 +44,32 @@ pub enum ParseError {
     EndWhileParsing,
     TreeBuilderError(TreeBuilderError),
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LALRConflict<'a> {
+    pub state: usize,
+    pub symbol: Symbol<'a>,
+    pub existing: LALRAction<'a>,
+    pub incoming: LALRAction<'a>,
+}
+
+#[derive(Debug)]
+pub enum LALRError<'a> {
+    Conflict(LALRConflict<'a>),
+}
+
+impl fmt::Display for LALRError<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Conflict(c) => write!(
+                f,
+                "LALR(1) conflict in state {} on {}: {:?} vs {:?}",
+                c.state, c.symbol, c.existing, c.incoming
+            ),
+        }
+    }
+}
+impl<'a> std::error::Error for LALRError<'a> {}
 
 impl From<TreeBuilderError> for ParseError {
     fn from(value: TreeBuilderError) -> Self {
@@ -94,6 +121,15 @@ impl Display for ParseError {
             ParseError::TreeBuilderError(tree_builder_error) => {
                 write!(f, "TreeBuilder err: {:?}", tree_builder_error)
             }
+        }
+    }
+}
+
+impl std::error::Error for ParseError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::TreeBuilderError(error) => Some(error),
+            _ => None,
         }
     }
 }

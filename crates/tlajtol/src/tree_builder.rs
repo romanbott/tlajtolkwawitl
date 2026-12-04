@@ -1,10 +1,23 @@
+use core::fmt;
+
 use crate::lexer::Token;
 
 #[derive(Debug)]
 pub enum TreeBuilderError {
     ShiftError(String),
-    ReduceError,
+    ReduceError(String),
 }
+
+impl fmt::Display for TreeBuilderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ShiftError(message) => write!(f, "shift failed: {message}"),
+            Self::ReduceError(message) => write!(f, "reduce failed: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for TreeBuilderError {}
 
 pub trait TreeBuilder {
     type Tree;
