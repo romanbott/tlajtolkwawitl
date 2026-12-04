@@ -183,13 +183,6 @@ impl<'a> Grammar<'a> {
             .trim();
 
         let res: Result<Vec<_>, _> = lines
-            .filter(|line| {
-                let trimmed = line.trim();
-                let is_not_empty = !trimmed.is_empty();
-                let is_not_comment = !trimmed.starts_with("//");
-
-                is_not_empty && is_not_comment
-            })
             .map(|line| {
                 let split: Vec<&str> = line.split("->").collect();
                 if split.len() == 2 {

@@ -119,7 +119,7 @@ impl Display for ParseError {
                 write!(f, "Unexpected end of input while parsing.")
             }
             ParseError::TreeBuilderError(tree_builder_error) => {
-                write!(f, "TreeBuilder err: {:?}", tree_builder_error)
+                write!(f, "TreeBuilder err: {tree_builder_error}")
             }
         }
     }

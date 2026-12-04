@@ -56,8 +56,12 @@ impl fmt::Display for LexingError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(
             f,
-            "Lexing error at position {}. Context: \"{}\". Parsed tokens: {:?}",
-            self.position, self.context, self.parsed_tokens
+            "Lexing error at line {}, column {} (byte {}). Context: \"{}\". Parsed tokens: {:?}",
+            self.line + 1,
+            self.column + 1,
+            self.position,
+            self.context,
+            self.parsed_tokens
         )
     }
 }
