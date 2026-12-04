@@ -371,7 +371,7 @@ fn action_source(action: Action) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Action, TableData};
+    use crate::{Action, ProductionRef, Table, TableData, Token, TreeBuilder, TreeBuilderError};
 
     #[test]
     fn rust_source_includes_prod_rhs() {
@@ -391,5 +391,160 @@ mod tests {
         let source = data.to_rust_source("tlajtol");
         assert!(source.contains("prod_rhs"));
         assert!(source.contains("&[\"S\"]"));
+    }
+
+    struct StringBuilder;
+
+    impl TreeBuilder for StringBuilder {
+        type Tree = String;
+        type Node = String;
+
+        fn shift(&mut self, token: &Token) -> Result<Option<Self::Node>, TreeBuilderError> {
+            if token.tag == "PUNCT" {
+                Ok(None)
+            } else {
+                Ok(Some(token.tag.clone()))
+            }
+        }
+
+        fn reduce(
+            &mut self,
+            production: ProductionRef<'_>,
+            children: Vec<Self::Node>,
+        ) -> Result<Self::Node, TreeBuilderError> {
+            Ok(format!("{}({})", production.lhs, children.join(",")))
+        }
+
+        fn finish(self, root: Self::Node) -> Result<Self::Tree, TreeBuilderError> {
+            Ok(root)
+        }
+    }
+    static ACTION: &[Action] = &[
+        // state 0: on 'a'
+        Action::Shift(2),
+        Action::Error,
+        // state 1: on '<END>'
+        Action::Error,
+        Action::Accept,
+        // state 2: on '<END>'
+        Action::Error,
+        Action::Reduce(1),
+    ];
+
+    static GOTO: &[u16] = &[
+        // state 0: Start, S
+        u16::MAX,
+        1,
+        // state 1
+        u16::MAX,
+        u16::MAX,
+        // state 2
+        u16::MAX,
+        u16::MAX,
+    ];
+
+    static PROD_LHS: &[u16] = &[0, 1];
+    static PROD_RHS_LEN: &[u16] = &[1, 1];
+    static PROD_RHS: &[&[&str]] = &[&["S"], &["a"]];
+    static TERMINAL_TAGS: &[&str] = &["a", "<END>"];
+    static NONTERMINAL_NAMES: &[&str] = &["Start", "S"];
+
+    #[test]
+    fn parses_with_the_new_tree_builder() {
+        let table = Table {
+            initial_state: 0,
+            n_terminals: 2,
+            n_nonterminals: 2,
+            action: ACTION,
+            goto: GOTO,
+            prod_lhs: PROD_LHS,
+            prod_rhs_len: PROD_RHS_LEN,
+            prod_rhs: PROD_RHS,
+            terminal_tags: TERMINAL_TAGS,
+            nonterminal_names: NONTERMINAL_NAMES,
+        };
+
+        let tokens = vec![Token {
+            tag: "a".to_string(),
+            value: "a".to_string(),
+            position: (0, 0),
+        }];
+
+        let tree = table.parse_tokens(tokens, (0, 1), StringBuilder).unwrap();
+
+        assert_eq!(tree, "S(a)".to_string());
+    }
+
+    static PUNCT_ACTION: &[Action] = &[
+        // state 0: on 'PUNCT', 'a', '<END>'
+        Action::Shift(2),
+        Action::Error,
+        Action::Error,
+        // state 1
+        Action::Error,
+        Action::Error,
+        Action::Accept,
+        // state 2: on 'a'
+        Action::Error,
+        Action::Shift(3),
+        Action::Error,
+        // state 3: on '<END>'
+        Action::Error,
+        Action::Error,
+        Action::Reduce(1),
+    ];
+
+    static PUNCT_GOTO: &[u16] = &[
+        // state 0: Start, S
+        u16::MAX,
+        1,
+        // state 1
+        u16::MAX,
+        u16::MAX,
+        // state 2
+        u16::MAX,
+        u16::MAX,
+        // state 3
+        u16::MAX,
+        u16::MAX,
+    ];
+
+    static PUNCT_PROD_LHS: &[u16] = &[0, 1];
+    static PUNCT_PROD_RHS_LEN: &[u16] = &[1, 2];
+    static PUNCT_PROD_RHS: &[&[&str]] = &[&["S"], &["PUNCT", "a"]];
+    static PUNCT_TERMINAL_TAGS: &[&str] = &["PUNCT", "a", "<END>"];
+    static PUNCT_NONTERMINAL_NAMES: &[&str] = &["Start", "S"];
+
+    #[test]
+    fn ignored_punctuation_is_removed_from_children() {
+        let table = Table {
+            initial_state: 0,
+            n_terminals: 3,
+            n_nonterminals: 2,
+            action: PUNCT_ACTION,
+            goto: PUNCT_GOTO,
+            prod_lhs: PUNCT_PROD_LHS,
+            prod_rhs_len: PUNCT_PROD_RHS_LEN,
+            prod_rhs: PUNCT_PROD_RHS,
+            terminal_tags: PUNCT_TERMINAL_TAGS,
+            nonterminal_names: PUNCT_NONTERMINAL_NAMES,
+        };
+
+        let tokens = vec![
+            Token {
+                tag: "PUNCT".to_string(),
+                value: ",".to_string(),
+                position: (0, 0),
+            },
+            Token {
+                tag: "a".to_string(),
+                value: "a".to_string(),
+                position: (0, 1),
+            },
+        ];
+
+        let tree = table.parse_tokens(tokens, (0, 2), StringBuilder).unwrap();
+
+        assert_eq!(tree, "S(a)".to_string());
     }
 }
