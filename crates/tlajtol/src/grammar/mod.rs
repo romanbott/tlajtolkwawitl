@@ -166,15 +166,17 @@ impl<'a> Grammar<'a> {
         let mut productions: Vec<Production> = Vec::new();
         let mut terminals: BTreeSet<Symbol> = BTreeSet::new();
 
-        let mut lines = s.lines().peekable();
+        let mut lines = s
+            .lines()
+            .filter(|line| {
+                let trimmed = line.trim();
+                !trimmed.is_empty() && !trimmed.starts_with("//")
+            })
+            .peekable();
 
-        if lines.peek().is_none() {
-            return Err(ParseGrammarError::NoProductions);
-        }
+        let first = lines.peek().ok_or(ParseGrammarError::NoProductions)?;
 
-        let start_char = lines
-            .peek()
-            .unwrap()
+        let start_char = first
             .split("->")
             .next()
             .ok_or(ParseGrammarError::InvalidFormat)?
@@ -520,6 +522,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use crate::{
+        ParseGrammarError,
         grammar::{Grammar, Production, Symbol},
         lr_parser::{LR1AutomatonState, LR1Item},
     };
@@ -631,5 +634,18 @@ B -> b";
         assert!(follow_relop.contains(&Symbol::Terminal("ID")));
         assert!(follow_relop.contains(&Symbol::Terminal("NUM")));
         assert!(follow_relop.contains(&Symbol::Terminal("(")));
+    }
+    #[test]
+    fn start_symbol_skips_blank_and_comment_lines() {
+        let grammar = Grammar::from_str("\n// comment\nS -> a\n").unwrap();
+        assert_eq!(grammar.start, Symbol::NonTerminal("S"));
+    }
+
+    #[test]
+    fn comments_only_grammar_is_empty() {
+        assert_eq!(
+            Grammar::from_str("// only comments\n\n").unwrap_err(),
+            ParseGrammarError::NoProductions
+        );
     }
 }
