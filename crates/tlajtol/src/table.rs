@@ -218,10 +218,10 @@ impl TableData {
         }
     }
 
-    pub fn to_rust_source(&self) -> String {
+    pub fn to_rust_source(&self, crate_path: &str) -> String {
         let mut out = String::new();
 
-        out.push_str("use toycomp_syntax::{Action, Table};\n\n");
+        out.push_str(&format!("use {crate_path}::{{Action, Table}};\n\n"));
         out.push_str("pub static TABLE: Table = Table {\n");
         writeln!(out, "    initial_state: {},", self.initial_state).unwrap();
         writeln!(out, "    n_terminals: {},", self.n_terminals).unwrap();

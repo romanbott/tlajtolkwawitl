@@ -224,9 +224,9 @@ impl DfaData {
         }
     }
 
-    pub fn to_rust_source(&self) -> String {
+    pub fn to_rust_source(&self, crate_path: &str) -> String {
         let mut out = String::new();
-        out.push_str("use toycomp_syntax::StaticDFA;\n\n");
+        out.push_str(&format!("use {crate_path}::StaticDFA;\n\n"));
         out.push_str("pub static DFA: StaticDFA = StaticDFA {\n");
         use std::fmt::Write as _;
         writeln!(out, "    initial_state: {},", self.initial_state).unwrap();
@@ -381,6 +381,7 @@ impl FromStr for Lexer {
 
 #[cfg(test)]
 mod tests {
+    use crate::DfaData;
     use crate::lexer::{LexerParseError, Token};
 
     use super::{Lexer, Pattern};
@@ -456,5 +457,19 @@ mod tests {
 
         assert_eq!(err.line, 1);
         assert_eq!(err.column, 0);
+    }
+    #[test]
+    fn generated_dfa_uses_requested_crate() {
+        let data = DfaData {
+            initial_state: 0,
+            transitions: Vec::new(),
+            final_tag: vec![u16::MAX],
+            tag_names: Vec::new(),
+        };
+
+        assert!(
+            data.to_rust_source("tlajtol")
+                .contains("use tlajtol::StaticDFA;")
+        );
     }
 }
