@@ -53,7 +53,7 @@ pub struct LALRConflict<'a> {
     pub incoming: LALRAction<'a>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LALRError<'a> {
     Conflict(LALRConflict<'a>),
 }
@@ -159,7 +159,7 @@ pub struct LALRAutomaton<'a> {
 }
 
 impl<'a> LALRAutomaton<'a> {
-    pub fn from_grammar(grammar: &'a Grammar<'a>) -> LALRAutomaton<'a> {
+    pub fn from_grammar(grammar: &'a Grammar<'a>) -> Result<LALRAutomaton<'a>, LALRError<'a>> {
         let lr_aut = grammar.get_lr1_automaton();
 
         let cores: BTreeSet<Core> = lr_aut.states.iter().map(|s| s.into()).collect();
@@ -182,37 +182,27 @@ impl<'a> LALRAutomaton<'a> {
 
         for state in lr_aut.states.iter() {
             for terminal in &terminals {
-                let goto = grammar.goto(state, &terminal);
+                let goto = grammar.goto(state, terminal);
                 if !goto.0.is_empty() {
                     let action = LALRAction::Shift(*state_to_core.get(&goto).unwrap());
 
                     let core = *state_to_core.get(&state).unwrap();
-                    if let Some(old) = table.insert((core, terminal.clone()), action.clone())
-                        && old != action
-                    {
-                        panic!(
-                            "Conflict found!\nWhile trying to insert action {:?} found old action {:?}.\nFor pair {}, {}",
-                            action,
-                            old,
-                            core,
-                            terminal.clone()
-                        )
-                    }
+
+                    insert_action(&mut table, core, *terminal, action.clone())?;
                 }
             }
 
             for nt in &grammar.non_terminals {
-                let goto = grammar.goto(state, &nt);
+                let goto = grammar.goto(state, nt);
                 if !goto.0.is_empty() {
                     let action = LALRAction::Goto(*state_to_core.get(&goto).unwrap());
 
-                    if let Some(old) = table.insert(
-                        (*state_to_core.get(&state).unwrap(), nt.clone()),
+                    insert_action(
+                        &mut table,
+                        *state_to_core.get(&state).unwrap(),
+                        *nt,
                         action.clone(),
-                    ) && old != action
-                    {
-                        panic!("Conflict found! {:?}", old)
-                    }
+                    )?;
                 }
             }
 
@@ -221,13 +211,12 @@ impl<'a> LALRAutomaton<'a> {
                     if let Some(reduced) = item.reduce(terminal) {
                         let action = LALRAction::Reduce(reduced);
 
-                        if let Some(old) = table.insert(
-                            (*state_to_core.get(&state).unwrap(), terminal.clone()),
+                        insert_action(
+                            &mut table,
+                            *state_to_core.get(&state).unwrap(),
+                            *terminal,
                             action.clone(),
-                        ) && old != action
-                        {
-                            panic!("Conflict found! {:?}", old)
-                        }
+                        )?;
                     }
                 }
             }
@@ -237,25 +226,38 @@ impl<'a> LALRAutomaton<'a> {
         let dot = initial_prod.right.len();
 
         let accepting_item = LR1Item {
-            prod: initial_prod,
+            prod: initial_prod.clone(),
             dot,
             look_ahead: Symbol::End,
         };
 
         let accepting_state = grammar.lr1_closure(&accepting_item);
 
-        // dbg!(&state_to_core, &accepting_state);
+        let accept_key = (*state_to_core.get(&accepting_state).unwrap(), Symbol::End);
 
-        table.insert(
-            (*state_to_core.get(&accepting_state).unwrap(), Symbol::End),
-            LALRAction::Accept,
-        );
+        if let Some(existing) = table.get(&accept_key) {
+            let allowed = matches!(
+                existing,
+                LALRAction::Reduce(prod) if *prod == initial_prod
+            );
 
-        LALRAutomaton {
+            if !allowed {
+                return Err(LALRError::Conflict(LALRConflict {
+                    state: accept_key.0,
+                    symbol: Symbol::End,
+                    existing: existing.clone(),
+                    incoming: LALRAction::Accept,
+                }));
+            }
+        }
+
+        table.insert(accept_key, LALRAction::Accept);
+
+        Ok(LALRAutomaton {
             table,
             initial_state: *state_to_core.get(&lr_aut.initial).unwrap(),
             terminals: terminals.into_iter().collect(),
-        }
+        })
     }
 
     fn accept(&self, mut input: Vec<Symbol<'a>>) -> Result<(), ParseError> {
@@ -372,9 +374,32 @@ impl<'a> LALRAutomaton<'a> {
     }
 }
 
+fn insert_action<'a>(
+    table: &mut HashMap<(usize, Symbol<'a>), LALRAction<'a>>,
+    state: usize,
+    symbol: Symbol<'a>,
+    incoming: LALRAction<'a>,
+) -> Result<(), LALRError<'a>> {
+    if let Some(existing) = table.get(&(state, symbol)) {
+        if *existing != incoming {
+            return Err(LALRError::Conflict(LALRConflict {
+                state,
+                symbol,
+                existing: existing.clone(),
+                incoming,
+            }));
+        }
+        return Ok(());
+    }
+
+    table.insert((state, symbol), incoming);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{
+        LALRError,
         grammar::{Grammar, Symbol},
         lalr::LALRAutomaton,
         lexer::Token,
@@ -387,7 +412,8 @@ mod tests {
         let parsed_grammar = Grammar::from_str(grammar).unwrap();
         let augmented = parsed_grammar.augment();
 
-        let lalr = LALRAutomaton::from_grammar(&augmented);
+        let lalr = LALRAutomaton::from_grammar(&augmented)
+            .expect("Failed to build automaton from grammar");
 
         dbg!(&lalr);
         assert_eq!(18, lalr.table.len())
@@ -399,7 +425,8 @@ mod tests {
         let parsed_grammar = Grammar::from_str(grammar).unwrap();
         let augmented = parsed_grammar.augment();
 
-        let lalr = LALRAutomaton::from_grammar(&augmented);
+        let lalr = LALRAutomaton::from_grammar(&augmented)
+            .expect("Failed to build automaton from grammar");
 
         let should_accept = vec![
             vec![
@@ -456,7 +483,8 @@ mod tests {
         let parsed_grammar = Grammar::from_str(grammar).unwrap();
         let augmented = parsed_grammar.augment();
 
-        let lalr = LALRAutomaton::from_grammar(&augmented);
+        let lalr = LALRAutomaton::from_grammar(&augmented)
+            .expect("Failed to build automaton from grammar");
         let should_accept = vec![
             vec![
                 Symbol::Terminal("a"),
@@ -509,7 +537,8 @@ mod tests {
         let parsed_grammar = Grammar::from_str(grammar).unwrap();
         let augmented = parsed_grammar.augment();
 
-        let lalr = LALRAutomaton::from_grammar(&augmented);
+        let lalr = LALRAutomaton::from_grammar(&augmented)
+            .expect("Failed to build automaton from grammar");
 
         let mut should_accept: Vec<Vec<Token>> = vec![vec![
             ("b", "").into(),
@@ -549,5 +578,14 @@ mod tests {
         assert!(not_accepted.is_err());
         let error = not_accepted.unwrap_err();
         assert_eq!(error.to_string(), "Found: <EOF> while expecting: 'b', 'd'");
+    }
+    #[test]
+    fn lalr_conflict_is_reported() {
+        let grammar = Grammar::from_str("E -> E PLUS E | n").unwrap().augment();
+
+        assert!(matches!(
+            LALRAutomaton::from_grammar(&grammar),
+            Err(LALRError::Conflict(_))
+        ));
     }
 }

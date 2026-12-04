@@ -20,6 +20,7 @@ pub use grammar::Production;
 pub use grammar::Symbol;
 pub use lalr::LALRAction;
 pub use lalr::LALRAutomaton;
+pub use lalr::LALRConflict;
 pub use lalr::LALRError;
 pub use lalr::ParseError;
 pub use lexer::Dfa;
