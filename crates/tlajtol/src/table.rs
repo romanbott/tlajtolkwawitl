@@ -41,17 +41,36 @@ pub struct Table {
 }
 
 impl Table {
-    pub fn parse<A>(
+    pub fn parse<T>(&self, input: &mut Vec<Token>, tree: T) -> Result<T::Tree, ParseError>
+    where
+        T: TreeBuilder,
+    {
+        let tokens = std::mem::take(input);
+        self.parse_tokens(tokens, (0, 0), tree)
+    }
+
+    pub fn parse_tokens<T>(
         &self,
-        input: &mut Vec<Token>,
-        mut tree: impl TreeBuilder<Tree = A>,
-    ) -> Result<A, ParseError> {
+        mut tokens: Vec<Token>,
+        end_position: (usize, usize),
+        mut tree: T,
+    ) -> Result<T::Tree, ParseError>
+    where
+        T: TreeBuilder,
+    {
         let mut state_stack: Vec<u16> = vec![self.initial_state];
+        let mut nodes: Vec<Option<T::Node>> = Vec::new();
 
-        input.push(Token::from(("<END>", "")));
-        input.reverse();
+        tokens.push(Token {
+            tag: "<END>".to_string(),
+            value: String::new(),
+            position: end_position,
+        });
+        tokens.reverse();
 
-        while let Some(token) = input.last() {
+        while let Some(token) = tokens.last() {
+            debug_assert_eq!(state_stack.len(), nodes.len() + 1);
+
             let state = *state_stack.last().expect("Empty state stack!") as usize;
             let term = match self.terminal_index(&token.tag) {
                 Some(term) => term,
@@ -64,30 +83,59 @@ impl Table {
             };
 
             let action = self.action[state * self.n_terminals as usize + term];
+
             match action {
                 Action::Shift(next) => {
-                    tree.shift(token)?;
+                    let node = tree.shift(token)?;
+                    nodes.push(node);
                     state_stack.push(next);
-                    input.pop();
+                    tokens.pop();
                 }
                 Action::Reduce(prod) => {
-                    let lhs = self.prod_lhs[prod as usize];
-                    let len = self.prod_rhs_len[prod as usize] as usize;
+                    let prod = prod as usize;
+                    let lhs = self.prod_lhs[prod] as usize;
+                    let len = self.prod_rhs_len[prod] as usize;
 
-                    tree.reduce(self.nonterminal_names[lhs as usize], len)?;
+                    debug_assert!(nodes.len() >= len);
+                    debug_assert!(state_stack.len() > len);
+
+                    let children = nodes
+                        .split_off(nodes.len() - len)
+                        .into_iter()
+                        .flatten()
+                        .collect();
+
+                    let production = ProductionRef {
+                        lhs: self.nonterminal_names[lhs],
+                        rhs: self.prod_rhs[prod],
+                    };
+
+                    let node = tree.reduce(production, children)?;
+                    nodes.push(Some(node));
+
                     state_stack.truncate(state_stack.len() - len);
 
                     let state = *state_stack.last().expect("Empty state stack!") as usize;
-                    let next = self.goto[state * self.n_nonterminals as usize + lhs as usize];
+
+                    let next = self.goto[state * self.n_nonterminals as usize + lhs];
+
                     if next == u16::MAX {
                         return Err(ParseError::CantReduce(format!(
-                            "no goto for {} in state {}",
-                            self.nonterminal_names[lhs as usize], state
+                            "no goto for {} in the state {}",
+                            self.nonterminal_names[lhs], state
                         )));
                     }
+
                     state_stack.push(next);
                 }
-                Action::Accept => return Ok(tree.to_tree()),
+
+                Action::Accept => {
+                    let root = nodes.pop().flatten().ok_or_else(|| {
+                        ParseError::CantReduce("parser produced no root tree".into())
+                    })?;
+
+                    return Ok(tree.finish(root)?);
+                }
                 Action::Error => {
                     return Err(ParseError::NotExpectedVerbose((
                         token.clone(),

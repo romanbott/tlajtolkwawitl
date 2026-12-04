@@ -9,7 +9,7 @@ use crate::{
     grammar::{Grammar, Production, Symbol},
     lexer::Token,
     lr_parser::{LR1AutomatonState, LR1Item},
-    tree_builder::{TreeBuilder, TreeBuilderError},
+    tree_builder::TreeBuilderError,
 };
 
 #[derive(PartialEq, Eq, Hash, Ord, PartialOrd, Clone, Debug)]
@@ -309,69 +309,6 @@ impl<'a> LALRAutomaton<'a> {
         }
         Err(ParseError::EndWhileParsing)
     }
-
-    pub fn parse<'b, T>(
-        &self,
-        input: &mut Vec<Token>,
-        mut symbol_stack: impl TreeBuilder<Tree = T>,
-    ) -> Result<T, ParseError> {
-        let mut state_stack = vec![self.initial_state];
-
-        input.push(Token {
-            tag: "<END>".to_string(),
-            value: "".to_string(),
-            // TODO: fix this position
-            position: (0, 0),
-        });
-
-        input.reverse();
-
-        while let Some(token) = input.last() {
-            let current_state = state_stack.last().expect("Empty state stack!");
-            let input_symbol: Symbol = token.into();
-
-            let action = self.table.get(&(*current_state, input_symbol));
-
-            match action {
-                Some(LALRAction::Shift(new_state)) => {
-                    symbol_stack.shift(token)?;
-                    state_stack.push(*new_state);
-                    input.pop();
-                }
-                Some(LALRAction::Reduce(production)) => {
-                    let to_match = production.right.len();
-
-                    symbol_stack
-                        .reduce(production.left.unwrap_non_terminal().unwrap(), to_match)?;
-                    state_stack.truncate(state_stack.len() - to_match);
-
-                    let current_state = state_stack.last().expect("Empty state stack!");
-                    let action = self.table.get(&(*current_state, production.left)).unwrap();
-                    state_stack.push(action.goto().unwrap());
-                }
-                Some(LALRAction::Accept) => return Ok(symbol_stack.to_tree()),
-                Some(LALRAction::Goto(new_state)) => {
-                    symbol_stack.shift(token)?;
-                    state_stack.push(*new_state);
-                    input.pop();
-                }
-                None => {
-                    let expected_symbols = self
-                        .terminals
-                        .iter()
-                        .filter(|s| self.table.get(&(*current_state, **s)).is_some())
-                        .map(Symbol::to_string)
-                        .collect();
-
-                    return Err(ParseError::NotExpectedVerbose((
-                        token.clone(),
-                        expected_symbols,
-                    )));
-                }
-            }
-        }
-        Err(ParseError::EndWhileParsing)
-    }
 }
 
 fn insert_action<'a>(
@@ -402,8 +339,6 @@ mod tests {
         LALRError,
         grammar::{Grammar, Symbol},
         lalr::LALRAutomaton,
-        lexer::Token,
-        tree_builder::{BasicTreeBuilder, TreeBuilder},
     };
 
     #[test]
@@ -531,54 +466,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn lalr_parse() {
-        let grammar = "S -> B B\nB -> b B|d";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
-        let augmented = parsed_grammar.augment();
-
-        let lalr = LALRAutomaton::from_grammar(&augmented)
-            .expect("Failed to build automaton from grammar");
-
-        let mut should_accept: Vec<Vec<Token>> = vec![vec![
-            ("b", "").into(),
-            ("d", "").into(),
-            ("b", "").into(),
-            ("d", "").into(),
-        ]];
-
-        for mut input in should_accept {
-            let basic_stack = BasicTreeBuilder::new();
-            let res = lalr.parse(&mut input, basic_stack);
-            dbg!(&res);
-            assert!(res.is_ok());
-        }
-
-        let not_accepted = lalr.accept(vec![
-            Symbol::Terminal("b"),
-            Symbol::Terminal("d"),
-            Symbol::Terminal("b"),
-            Symbol::Terminal("d"),
-            Symbol::Terminal("b"),
-            Symbol::End,
-        ]);
-
-        assert!(not_accepted.is_err());
-        let error = not_accepted.unwrap_err();
-        assert_eq!(error.to_string(), "Found: 'b' while expecting: <EOF>");
-
-        let not_accepted = lalr.accept(vec![
-            Symbol::Terminal("b"),
-            Symbol::Terminal("d"),
-            Symbol::Terminal("b"),
-            Symbol::Terminal("b"),
-            Symbol::End,
-        ]);
-
-        assert!(not_accepted.is_err());
-        let error = not_accepted.unwrap_err();
-        assert_eq!(error.to_string(), "Found: <EOF> while expecting: 'b', 'd'");
-    }
     #[test]
     fn lalr_conflict_is_reported() {
         let grammar = Grammar::from_str("E -> E PLUS E | n").unwrap().augment();

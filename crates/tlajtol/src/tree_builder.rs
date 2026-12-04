@@ -27,57 +27,64 @@ impl std::error::Error for TreeBuilderError {}
 
 pub trait TreeBuilder {
     type Tree;
-    fn shift<'a, 'b>(&'a mut self, token: &'b Token) -> Result<(), TreeBuilderError>;
-    fn reduce<'a, 'b>(&'a mut self, left: &str, right_len: usize) -> Result<(), TreeBuilderError>;
-    fn to_tree(self) -> Self::Tree;
+    type Node;
+
+    fn shift<'a, 'b>(
+        &'a mut self,
+        token: &'b Token,
+    ) -> Result<Option<Self::Node>, TreeBuilderError>;
+    fn reduce<'a, 'b>(
+        &'a mut self,
+        production: ProductionRef<'_>,
+        children: Vec<Self::Node>,
+    ) -> Result<Self::Node, TreeBuilderError>;
+    fn finish(self, root: Self::Node) -> Result<Self::Tree, TreeBuilderError>;
 }
 
 #[derive(Debug)]
 pub struct Node {
-    value: String,
-    children: Vec<Node>,
-}
-
-impl Node {
-    fn leaf(value: String) -> Self {
-        Node {
-            value,
-            children: Vec::new(),
-        }
-    }
+    pub symbol: String,
+    pub token: Option<Token>,
+    pub children: Vec<Node>,
 }
 
 #[derive(Default)]
-pub struct BasicTreeBuilder {
-    stack: Vec<Node>,
-}
+pub struct BasicTreeBuilder;
 
 impl BasicTreeBuilder {
     pub fn new() -> Self {
-        BasicTreeBuilder { stack: Vec::new() }
+        Self
     }
 }
 
 impl TreeBuilder for BasicTreeBuilder {
     type Tree = Node;
-    fn shift<'a, 'b>(&'a mut self, token: &'b Token) -> Result<(), TreeBuilderError> {
-        self.stack.push(Node::leaf(token.tag.clone()));
-        return Ok(());
+    type Node = Node;
+
+    fn shift<'a, 'b>(
+        &'a mut self,
+        token: &'b Token,
+    ) -> Result<Option<Self::Node>, TreeBuilderError> {
+        Ok(Some(Node {
+            symbol: token.tag.clone(),
+            token: Some(token.clone()),
+            children: Vec::new(),
+        }))
     }
 
-    fn reduce<'a, 'b>(&'a mut self, left: &str, right_len: usize) -> Result<(), TreeBuilderError> {
-        let to_match = right_len;
-
-        let children = self.stack.split_off(self.stack.len() - to_match);
-
-        self.stack.push(Node {
-            value: left.to_string(),
+    fn reduce<'a, 'b>(
+        &'a mut self,
+        production: ProductionRef<'_>,
+        children: Vec<Self::Node>,
+    ) -> Result<Self::Node, TreeBuilderError> {
+        Ok(Node {
+            symbol: production.lhs.to_string(),
+            token: None,
             children,
-        });
-        return Ok(());
+        })
     }
 
-    fn to_tree(mut self) -> Node {
-        self.stack.pop().unwrap()
+    fn finish(self, root: Self::Node) -> Result<Self::Tree, TreeBuilderError> {
+        Ok(root)
     }
 }
