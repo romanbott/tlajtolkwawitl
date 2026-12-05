@@ -1,0 +1,13 @@
+Json_object -> Value
+
+Value -> Object | Array | STRING | NUMBER | TRUE | FALSE | NULL
+
+Object -> LEFT_BRACE RIGHT_BRACE | LEFT_BRACE Members RIGHT_BRACE
+
+Members -> Pair | Pair COMMA Members
+
+Pair -> STRING COLON Value
+
+Array -> LEFT_BRACKET RIGHT_BRACKET | LEFT_BRACKET Elements RIGHT_BRACKET
+
+Elements -> Value | Value COMMA Elements

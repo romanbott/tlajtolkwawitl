@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/tlajtol"]
+members = ["crates/tlajtol", "crates/tlajtol-json"]
 resolver = "3"
 
 [workspace.package]

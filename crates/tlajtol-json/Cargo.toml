@@ -1,0 +1,11 @@
+[package]
+name = "tlajtol-json"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tlajtol = { path = "../tlajtol" }
+
+[build-dependencies]
+tlajtol = { path = "../tlajtol" }
