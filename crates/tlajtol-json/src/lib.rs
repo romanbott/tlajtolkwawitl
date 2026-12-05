@@ -1,4 +1,5 @@
 //! JSON parser built on the `tlajtol` lexer/parser toolkit.
+mod builder;
 mod decode;
 mod value;
 
