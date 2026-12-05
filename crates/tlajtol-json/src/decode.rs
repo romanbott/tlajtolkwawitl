@@ -32,7 +32,7 @@ pub(crate) fn decode_string(raw: &str) -> Result<String, String> {
 
         let escaped = chars
             .next()
-            .ok_or_else(|| "trailing backlash in string".to_string())?;
+            .ok_or_else(|| "trailing backslash in string".to_string())?;
 
         match escaped {
             '"' => output.push('"'),

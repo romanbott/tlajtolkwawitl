@@ -45,9 +45,9 @@ impl TreeBuilder for JsonValueBuilder {
         let second = iter.next();
         let third = iter.next();
         match production.lhs {
-            "Json_object" => match (first, second) {
+            "Json" => match (first, second) {
                 (Some(value), None) => Ok(value),
-                _ => Err(reduce_error("Json_object -> Value")),
+                _ => Err(reduce_error("Json -> Value")),
             },
 
             "Value" => match (first, second) {
