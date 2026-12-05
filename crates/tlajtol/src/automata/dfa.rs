@@ -598,6 +598,7 @@ mod tests_adrian {
 #[cfg(test)]
 mod tests_tagged {
     use crate::{
+        DFA,
         automata::{dfa::TaggedDFA, tagged_ndfa::TaggedNDFA},
         lexer::{Lexer, Pattern},
     };
@@ -659,5 +660,14 @@ mod tests_tagged {
         );
         assert_eq!(tagged_dfa.accept("b"), minimized.accept("b"));
         assert_eq!(tagged_dfa.accept("c"), minimized.accept("c"));
+    }
+    #[test]
+    fn leading_zero_is_not_part_of_dfa() {
+        let dfa = DFA::from_regex("0|[1-9][0-9]*");
+
+        assert!(dfa.accept("0"));
+        assert!(dfa.accept("1"));
+        assert!(dfa.accept("10"));
+        assert!(!dfa.accept("01"));
     }
 }

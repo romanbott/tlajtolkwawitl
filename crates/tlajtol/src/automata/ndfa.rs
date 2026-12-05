@@ -841,4 +841,14 @@ mod tests_adrian {
         assert!(aut.accept("c"));
         assert!(!aut.accept("b"));
     }
+
+    #[test]
+    fn leading_zero_is_not_part_of_integer_regex() {
+        let ndfa = NDFA::from_regex("0|[1-9][0-9]*");
+
+        assert!(ndfa.accept("0"));
+        assert!(ndfa.accept("1"));
+        assert!(ndfa.accept("10"));
+        assert!(!ndfa.accept("01"));
+    }
 }
