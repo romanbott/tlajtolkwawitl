@@ -14,6 +14,16 @@ pub enum TreeBuilderError {
     ReduceError(String),
 }
 
+impl TreeBuilderError {
+    pub fn shift(message: impl Into<String>) -> Self {
+        Self::ShiftError(message.into())
+    }
+
+    pub fn reduce(message: impl Into<String>) -> Self {
+        Self::ReduceError(message.into())
+    }
+}
+
 impl fmt::Display for TreeBuilderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

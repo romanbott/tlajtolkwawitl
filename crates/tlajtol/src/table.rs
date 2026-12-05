@@ -86,7 +86,12 @@ impl Table {
 
             match action {
                 Action::Shift(next) => {
-                    let node = tree.shift(token)?;
+                    let node = tree
+                        .shift(token)
+                        .map_err(|error| ParseError::BuilderError {
+                            token: token.clone(),
+                            error,
+                        })?;
                     nodes.push(node);
                     state_stack.push(next);
                     tokens.pop();
@@ -110,7 +115,12 @@ impl Table {
                         rhs: self.prod_rhs[prod],
                     };
 
-                    let node = tree.reduce(production, children)?;
+                    let node = tree.reduce(production, children).map_err(|error| {
+                        ParseError::BuilderError {
+                            token: token.clone(),
+                            error,
+                        }
+                    })?;
                     nodes.push(Some(node));
 
                     state_stack.truncate(state_stack.len() - len);
@@ -134,7 +144,10 @@ impl Table {
                         ParseError::CantReduce("parser produced no root tree".into())
                     })?;
 
-                    return Ok(tree.finish(root)?);
+                    return tree.finish(root).map_err(|error| ParseError::BuilderError {
+                        token: token.clone(),
+                        error,
+                    });
                 }
                 Action::Error => {
                     return Err(ParseError::NotExpectedVerbose((
@@ -371,7 +384,9 @@ fn action_source(action: Action) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Action, ProductionRef, Table, TableData, Token, TreeBuilder, TreeBuilderError};
+    use crate::{
+        Action, ParseError, ProductionRef, Table, TableData, Token, TreeBuilder, TreeBuilderError,
+    };
 
     #[test]
     fn rust_source_includes_prod_rhs() {
@@ -546,5 +561,109 @@ mod tests {
         let tree = table.parse_tokens(tokens, (0, 2), StringBuilder).unwrap();
 
         assert_eq!(tree, "S(a)".to_string());
+    }
+
+    struct FailingShiftBuilder;
+
+    impl TreeBuilder for FailingShiftBuilder {
+        type Tree = ();
+        type Node = ();
+
+        fn shift(&mut self, _token: &Token) -> Result<Option<Self::Node>, TreeBuilderError> {
+            Err(TreeBuilderError::shift("bad token"))
+        }
+
+        fn reduce(
+            &mut self,
+            _production: ProductionRef<'_>,
+            _children: Vec<Self::Node>,
+        ) -> Result<Self::Node, TreeBuilderError> {
+            unreachable!("shift should fail first")
+        }
+
+        fn finish(self, _root: Self::Node) -> Result<Self::Tree, TreeBuilderError> {
+            Ok(())
+        }
+    }
+
+    struct FailingReduceBuilder;
+
+    impl TreeBuilder for FailingReduceBuilder {
+        type Tree = ();
+        type Node = ();
+
+        fn shift(&mut self, _token: &Token) -> Result<Option<Self::Node>, TreeBuilderError> {
+            Ok(Some(()))
+        }
+
+        fn reduce(
+            &mut self,
+            _production: ProductionRef<'_>,
+            _children: Vec<Self::Node>,
+        ) -> Result<Self::Node, TreeBuilderError> {
+            Err(TreeBuilderError::reduce("bad reduction"))
+        }
+
+        fn finish(self, _root: Self::Node) -> Result<Self::Tree, TreeBuilderError> {
+            Ok(())
+        }
+    }
+
+    fn single_char_table() -> Table {
+        Table {
+            initial_state: 0,
+            n_terminals: 2,
+            n_nonterminals: 2,
+            action: ACTION,
+            goto: GOTO,
+            prod_lhs: PROD_LHS,
+            prod_rhs_len: PROD_RHS_LEN,
+            prod_rhs: PROD_RHS,
+            terminal_tags: TERMINAL_TAGS,
+            nonterminal_names: NONTERMINAL_NAMES,
+        }
+    }
+
+    #[test]
+    fn builder_shift_error_keeps_token_position() {
+        let tokens = vec![Token {
+            tag: "a".to_string(),
+            value: "a".to_string(),
+            position: (2, 7),
+        }];
+
+        let error = single_char_table()
+            .parse_tokens(tokens, (3, 0), FailingShiftBuilder)
+            .unwrap_err();
+
+        match error {
+            ParseError::BuilderError { token, error } => {
+                assert_eq!(token.position, (2, 7));
+                assert_eq!(error.to_string(), "shift failed: bad token");
+            }
+            other => panic!("expected BuilderError, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn builder_reduce_error_keeps_lookahead_position() {
+        let tokens = vec![Token {
+            tag: "a".to_string(),
+            value: "a".to_string(),
+            position: (0, 0),
+        }];
+
+        let error = single_char_table()
+            .parse_tokens(tokens, (4, 2), FailingReduceBuilder)
+            .unwrap_err();
+
+        match error {
+            ParseError::BuilderError { token, error } => {
+                assert_eq!(token.tag, "<END>");
+                assert_eq!(token.position, (4, 2));
+                assert_eq!(error.to_string(), "reduce failed: bad reduction");
+            }
+            other => panic!("expected BuilderError, got {other:?}"),
+        }
     }
 }

@@ -42,7 +42,10 @@ pub enum ParseError {
     NotExpected((String, Vec<String>)),
     NotExpectedVerbose((Token, Vec<String>)),
     EndWhileParsing,
-    TreeBuilderError(TreeBuilderError),
+    BuilderError {
+        token: Token,
+        error: TreeBuilderError,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,12 +73,6 @@ impl fmt::Display for LALRError<'_> {
     }
 }
 impl<'a> std::error::Error for LALRError<'a> {}
-
-impl From<TreeBuilderError> for ParseError {
-    fn from(value: TreeBuilderError) -> Self {
-        ParseError::TreeBuilderError(value)
-    }
-}
 
 impl Display for ParseError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -118,8 +115,14 @@ impl Display for ParseError {
             ParseError::EndWhileParsing => {
                 write!(f, "Unexpected end of input while parsing.")
             }
-            ParseError::TreeBuilderError(tree_builder_error) => {
-                write!(f, "TreeBuilder err: {tree_builder_error}")
+
+            ParseError::BuilderError { token, error } => {
+                write!(
+                    f,
+                    "tree builder error at line {}, column {}: {error}",
+                    token.position.0 + 1,
+                    token.position.1 + 1
+                )
             }
         }
     }
@@ -128,7 +131,7 @@ impl Display for ParseError {
 impl std::error::Error for ParseError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::TreeBuilderError(error) => Some(error),
+            Self::BuilderError { error, .. } => Some(error),
             _ => None,
         }
     }
