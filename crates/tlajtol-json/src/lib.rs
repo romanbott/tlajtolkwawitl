@@ -1,4 +1,8 @@
 //! JSON parser built on the `tlajtol` lexer/parser toolkit.
+mod decode;
+mod value;
+
+pub use value::JsonValue;
 
 #[allow(dead_code)]
 mod table {
