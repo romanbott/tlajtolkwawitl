@@ -373,9 +373,22 @@ fn positive_clousure(automaton: &NDFA) -> NDFA {
 fn optional(automaton: &NDFA) -> NDFA {
     let mut automaton = automaton.clone();
 
-    // Add an epsilon transition from the starting state to the final state
-    automaton.table.0[automaton.initial_state].push(Arrow::Epsilon(automaton.final_state));
+    let old_start = automaton.initial_state;
+    let old_final = automaton.final_state;
 
+    let new_start = automaton.table.0.len();
+    let new_final = new_start + 1;
+
+    automaton
+        .table
+        .0
+        .push(vec![Arrow::Epsilon(old_start), Arrow::Epsilon(new_final)]);
+    automaton.table.0.push(Vec::new());
+
+    automaton.table.0[old_final].push(Arrow::Epsilon(new_final));
+
+    automaton.initial_state = new_start;
+    automaton.final_state = new_final;
     automaton
 }
 
