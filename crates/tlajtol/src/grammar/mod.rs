@@ -516,8 +516,7 @@ mod tests {
 
     use crate::{
         ParseGrammarError,
-        grammar::{Grammar, Production, Symbol},
-        lr_parser::{LR1AutomatonState, LR1Item},
+        grammar::{Grammar, Symbol},
     };
 
     #[test]

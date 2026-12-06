@@ -536,12 +536,12 @@ mod tests_tagged {
         let tagged_ndfa: TaggedNDFA = (&lex).into();
         let tagged_dfa: TaggedDFA = tagged_ndfa.into();
 
-        assert_eq!(Some("keyword"), tagged_dfa.accept("if").as_deref());
-        assert_eq!(Some("keyword"), tagged_dfa.accept("then").as_deref());
-        assert_eq!(Some("keyword"), tagged_dfa.accept("else").as_deref());
-        assert_eq!(Some("identifier"), tagged_dfa.accept("hola").as_deref());
-        assert_eq!(Some("identifier"), tagged_dfa.accept("ifident").as_deref());
-        assert_eq!(None, tagged_dfa.accept("hola1").as_deref());
+        assert_eq!(Some("keyword"), tagged_dfa.accept("if"));
+        assert_eq!(Some("keyword"), tagged_dfa.accept("then"));
+        assert_eq!(Some("keyword"), tagged_dfa.accept("else"));
+        assert_eq!(Some("identifier"), tagged_dfa.accept("hola"));
+        assert_eq!(Some("identifier"), tagged_dfa.accept("ifident"));
+        assert_eq!(None, tagged_dfa.accept("hola1"));
     }
 
     #[test]

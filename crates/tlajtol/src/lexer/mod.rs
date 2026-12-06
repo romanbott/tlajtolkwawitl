@@ -388,7 +388,7 @@ mod tests {
     use crate::DfaData;
     use crate::lexer::{LexerParseError, Token};
 
-    use super::{Lexer, Pattern};
+    use super::Lexer;
 
     #[test]
     fn parsing_lexers() {

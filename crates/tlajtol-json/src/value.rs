@@ -92,8 +92,8 @@ mod tests {
         assert_eq!(JsonValue::Bool(true).as_bool(), Some(true));
         assert_eq!(JsonValue::Number(3.5).as_f64(), Some(3.5));
         assert_eq!(JsonValue::String("x".into()).as_str(), Some("x"));
-        assert_eq!(JsonValue::Null.is_null(), true);
-        assert_eq!(JsonValue::Bool(false).is_null(), false);
+        assert!(JsonValue::Null.is_null());
+        assert!(!JsonValue::Bool(false).is_null());
     }
 
     #[test]

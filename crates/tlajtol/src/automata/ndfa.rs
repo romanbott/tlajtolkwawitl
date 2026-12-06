@@ -436,9 +436,9 @@ mod tests {
             final_state: 1,
         };
 
-        assert!(aut.accept(&"a"));
-        assert!(!aut.accept(&"b"));
-        assert!(!aut.accept(&"ab"));
+        assert!(aut.accept("a"));
+        assert!(!aut.accept("b"));
+        assert!(!aut.accept("ab"));
     }
 
     #[test]
@@ -451,9 +451,9 @@ mod tests {
             final_state: 2,
         };
 
-        assert!(!aut.accept(&"a"));
-        assert!(!aut.accept(&"b"));
-        assert!(aut.accept(&"ab"));
+        assert!(!aut.accept("a"));
+        assert!(!aut.accept("b"));
+        assert!(aut.accept("ab"));
     }
 
     #[test]
@@ -473,9 +473,9 @@ mod tests {
 
         let aut = concat(&aut1, &aut2);
 
-        assert!(!aut.accept(&"a"));
-        assert!(!aut.accept(&"b"));
-        assert!(aut.accept(&"ab"));
+        assert!(!aut.accept("a"));
+        assert!(!aut.accept("b"));
+        assert!(aut.accept("ab"));
     }
 
     #[test]
@@ -497,10 +497,10 @@ mod tests {
 
         dbg!(&aut);
 
-        assert!(aut.accept(&"a"));
-        assert!(aut.accept(&"b"));
-        assert!(!aut.accept(&"ab"));
-        assert!(!aut.accept(&"c"));
+        assert!(aut.accept("a"));
+        assert!(aut.accept("b"));
+        assert!(!aut.accept("ab"));
+        assert!(!aut.accept("c"));
     }
 
     #[test]

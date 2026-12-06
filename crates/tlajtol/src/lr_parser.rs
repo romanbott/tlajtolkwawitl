@@ -193,7 +193,7 @@ mod tests {
 
         let item = LR1Item::from_prod_and_la(prod, Symbol::End);
 
-        let shifted = item.shift(&&Symbol::NonTerminal("B"));
+        let shifted = item.shift(&Symbol::NonTerminal("B"));
         let shifted = shifted.unwrap();
 
         let closure = parsed_grammar.lr1_closure(&shifted);
