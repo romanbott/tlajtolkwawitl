@@ -51,16 +51,6 @@ impl Arrow {
             }
         }
     }
-
-    #[allow(dead_code)]
-    fn to_graphviz(&self, source: usize) -> String {
-        match self {
-            Arrow::Epsilon(target) => format!("{} -> {} [label={}]", source, target, "ε"),
-            Arrow::Labeled((label, target)) => {
-                format!("{} -> {} [label={}]", source, target, label)
-            }
-        }
-    }
 }
 
 /// Represents a Non-deterministic Finite Automaton (NFA).
@@ -76,6 +66,8 @@ pub struct NDFA {
 
 #[derive(Debug, Clone)]
 pub struct NDTable(pub Vec<Vec<Arrow>>);
+
+pub type TransitionTable = Vec<Vec<(char, usize)>>;
 
 impl NDTable {
     pub fn get_alphabet(&self) -> BTreeSet<char> {
@@ -148,7 +140,7 @@ impl NDTable {
         checked
     }
 
-    pub fn table_from_groups(&self, groups: &[BTreeSet<usize>]) -> Vec<Vec<(char, usize)>> {
+    pub fn table_from_groups(&self, groups: &[BTreeSet<usize>]) -> TransitionTable {
         let alphabet = self.get_alphabet();
 
         groups
@@ -169,7 +161,7 @@ impl NDTable {
 }
 
 impl NDFA {
-    pub fn worklist(&self) -> (Vec<Vec<(char, usize)>>, usize, BTreeSet<usize>) {
+    pub fn worklist(&self) -> (TransitionTable, usize, BTreeSet<usize>) {
         let initial_state = self
             .table
             .epsilon_closure(&BTreeSet::from([self.initial_state]));
@@ -278,33 +270,6 @@ impl NDFA {
         states = self.table.epsilon_closure(&states);
 
         states.contains(&self.final_state)
-    }
-
-    pub fn to_graphviz(&self) -> String {
-        let preamble = r#"digraph {
-rankdir = LR;
-ranksep = .75;
-    node [shape=circle style=filled]
-    start [shape=none, label="start", style=""]
-"#;
-
-        let arrows: Vec<String> = self
-            .table
-            .0
-            .iter()
-            .enumerate()
-            .flat_map(|(source, trans)| trans.iter().map(move |a| a.to_graphviz(source)))
-            .collect();
-
-        let final_state = format!("{} [shape=doublecircle]", self.final_state);
-
-        format!(
-            "{}\n{}\nstart->{}\n{}\n}}",
-            preamble,
-            final_state,
-            self.initial_state,
-            arrows.join("\n")
-        )
     }
 }
 

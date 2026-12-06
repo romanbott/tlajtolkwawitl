@@ -66,30 +66,6 @@ impl From<&char> for RegexToken {
     }
 }
 
-const OPERATORS: [char; 6] = ['*', '+', '?', '|', '(', ')'];
-const UNARY_OPERATORS: [char; 3] = ['*', '+', '?'];
-const WHITE_SPACE_ESC: [char; 3] = ['t', 'r', 'n'];
-
-/// Checks if a character is a regex operator.
-fn is_operator(input: &char) -> bool {
-    OPERATORS.contains(input)
-}
-
-/// Checks if a character is a unary operator (applies to a single preceding operand).
-fn is_unary(input: &char) -> bool {
-    UNARY_OPERATORS.contains(input)
-}
-
-/// Checks if a character is a escape code for whitespace
-fn is_white_space_esc(input: &char) -> bool {
-    WHITE_SPACE_ESC.contains(input)
-}
-
-/// Checks if a character is escapable, like (, ), *, +, ?, |
-fn is_escapable(input: &char) -> bool {
-    is_operator(input) || is_unary(input) || is_white_space_esc(input)
-}
-
 /// Inserts explicit concatenation operators into the regular expression.
 ///
 /// This is a preprocessing step for the Shunting-yard algorithm, which
@@ -134,7 +110,7 @@ fn explicit_concat(input: &str) -> Vec<RegexToken> {
 }
 
 fn parse_escape(chars: &mut Peekable<Chars<'_>>) -> RegexToken {
-    match chars.next().expect("trailing backlash in regex") {
+    match chars.next().expect("trailing backslash in regex") {
         'n' => RegexToken::Character('\n'),
         't' => RegexToken::Character('\t'),
         'r' => RegexToken::Character('\r'),
@@ -213,7 +189,7 @@ impl ShuntingYard {
     }
 
     /// Converts the input regular expression into RPN.
-    fn to_rpn(&mut self) {
+    fn finish(&mut self) {
         while !self.input.is_empty() {
             self.consume_next();
         }
@@ -297,7 +273,7 @@ fn parse_char_class_escape(chars: &mut Peekable<Chars<'_>>) -> char {
 /// Public function to convert a regular expression string to a deque of `RegexToken`s in RPN.
 pub fn regex_to_atoms(regex: &str) -> VecDeque<RegexToken> {
     let mut st = ShuntingYard::new(regex);
-    st.to_rpn();
+    st.finish();
     st.output
 }
 
@@ -421,7 +397,7 @@ mod tests {
             RegexToken::Union,
         ];
         let mut st = ShuntingYard::new(input);
-        st.to_rpn();
+        st.finish();
         let result = st.output;
         assert_eq!(result, expected);
     }
@@ -438,7 +414,7 @@ mod tests {
             RegexToken::Union,
         ];
         let mut st = ShuntingYard::new(input);
-        st.to_rpn();
+        st.finish();
         assert_eq!(st.output, expected);
     }
 
@@ -454,7 +430,7 @@ mod tests {
             RegexToken::Concat,
         ];
         let mut st = ShuntingYard::new(input);
-        st.to_rpn();
+        st.finish();
         assert_eq!(st.output, expected);
     }
 
@@ -470,7 +446,7 @@ mod tests {
             RegexToken::Concat,
         ];
         let mut st = ShuntingYard::new(input);
-        st.to_rpn();
+        st.finish();
         let result = st.output;
         assert_eq!(result, expected);
     }
@@ -487,7 +463,7 @@ mod tests {
             RegexToken::Concat,
         ];
         let mut st = ShuntingYard::new(input);
-        st.to_rpn();
+        st.finish();
         assert_eq!(st.output, expected);
     }
 
@@ -504,7 +480,7 @@ mod tests {
             RegexToken::Concat,
         ];
         let mut st = ShuntingYard::new(input);
-        st.to_rpn();
+        st.finish();
         assert_eq!(st.output, expected);
     }
 
@@ -513,7 +489,7 @@ mod tests {
         let input = "[a-c]";
         let expected = vec![RegexToken::CharClass(vec!['a', 'b', 'c'])];
         let mut st = ShuntingYard::new(input);
-        st.to_rpn();
+        st.finish();
         assert_eq!(st.output, expected);
     }
 
@@ -528,7 +504,7 @@ mod tests {
             RegexToken::Concat,
         ];
         let mut st = ShuntingYard::new(input);
-        st.to_rpn();
+        st.finish();
         assert_eq!(st.output, expected);
     }
 }

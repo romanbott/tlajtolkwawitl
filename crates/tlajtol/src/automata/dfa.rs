@@ -11,10 +11,6 @@ pub struct LabeledArrow {
 }
 
 impl LabeledArrow {
-    fn to_graphviz(&self, source: &usize) -> String {
-        format!("{} -> {} [label={}]", source, self.target, self.label)
-    }
-
     pub fn label(&self) -> char {
         self.label
     }
@@ -149,37 +145,6 @@ impl DFA {
     pub fn from_regex(regex: &str) -> Self {
         NDFA::from_regex(regex).into()
     }
-
-    #[allow(dead_code)]
-    pub fn to_graphviz(&self) -> String {
-        let preamble = r#"digraph {
-rankdir = LR;
-ranksep = .75;
-    node [shape=circle style=filled]
-    start [shape=none, label="start", style=""]
-"#;
-
-        let arrows: Vec<String> = self
-            .table
-            .iter()
-            .enumerate()
-            .flat_map(|(source, trans)| trans.iter().map(move |a| a.to_graphviz(&source)))
-            .collect();
-
-        let final_states: Vec<String> = self
-            .final_states
-            .iter()
-            .map(|fs| format!("{} [shape=doublecircle]", fs))
-            .collect();
-
-        format!(
-            "{}\n{}\nstart->{}\n{}\n}}",
-            preamble,
-            final_states.join("\n"),
-            self.initial_state,
-            arrows.join("\n")
-        )
-    }
 }
 
 impl From<NDFA> for DFA {
@@ -207,49 +172,6 @@ pub struct TaggedDFA {
 }
 
 impl TaggedDFA {
-    #[allow(dead_code)]
-    pub fn to_graphviz(&self) -> String {
-        let preamble = r#"digraph {
-rankdir = LR;
-ranksep = .75;
-    node [shape=circle style=filled]
-    start [shape=none, label="start", style=""]
-"#;
-
-        let arrows: Vec<String> = self
-            .table
-            .0
-            .iter()
-            .enumerate()
-            .flat_map(|(source, trans)| trans.iter().map(move |a| a.to_graphviz(&source)))
-            .collect();
-
-        let final_states: Vec<String> = self
-            .final_states
-            .iter()
-            .map(|(fs, tag)| {
-                format!(
-                    r##"
-subgraph cluster_final_state_{} {{
-	style=filled;
-	fillcolor="#bfffff";
-        {} [shape=doublecircle]
-	label = "{}";
-}}
-"##,
-                    fs, fs, tag
-                )
-            })
-            .collect();
-
-        format!(
-            "{}\n{}\nstart->{}\n{}\n}}",
-            preamble,
-            final_states.join("\n"),
-            self.initial_state,
-            arrows.join("\n")
-        )
-    }
     pub fn num_states(&self) -> usize {
         self.table.0.len()
     }
@@ -277,10 +199,9 @@ subgraph cluster_final_state_{} {{
     pub fn accept(&self, input: &str) -> Option<&str> {
         let mut state = self.initial_state;
         for char in input.chars() {
-            if let Some(next) = self.move_c(state, char) {
+            {
+                let next = self.move_c(state, char)?;
                 state = next;
-            } else {
-                return None;
             }
         }
         self.final_states.get(&state).map(String::as_str)
@@ -452,12 +373,6 @@ mod tests {
         assert!(!dfa.accept("12a"));
         assert!(!dfa.accept(""));
     }
-}
-
-#[cfg(test)]
-mod tests_adrian {
-
-    use super::*;
 
     #[test]
     fn test_plus() {
@@ -620,7 +535,6 @@ mod tests_tagged {
 
         let tagged_ndfa: TaggedNDFA = (&lex).into();
         let tagged_dfa: TaggedDFA = tagged_ndfa.into();
-        let minimized = tagged_dfa.minimize();
 
         assert_eq!(Some("keyword"), tagged_dfa.accept("if").as_deref());
         assert_eq!(Some("keyword"), tagged_dfa.accept("then").as_deref());
@@ -628,8 +542,6 @@ mod tests_tagged {
         assert_eq!(Some("identifier"), tagged_dfa.accept("hola").as_deref());
         assert_eq!(Some("identifier"), tagged_dfa.accept("ifident").as_deref());
         assert_eq!(None, tagged_dfa.accept("hola1").as_deref());
-        println!("{}", &minimized.to_graphviz());
-        println!("{}", &tagged_dfa.to_graphviz());
     }
 
     #[test]

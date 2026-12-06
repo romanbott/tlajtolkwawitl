@@ -65,7 +65,7 @@ impl<'a> LR1Item<'a> {
         }
     }
 
-    pub fn get_remaining(&self) -> Vec<Symbol> {
+    pub fn get_remaining(&self) -> Vec<Symbol<'_>> {
         let mut remaining: Vec<_> = self
             .prod
             .right
@@ -80,7 +80,7 @@ impl<'a> LR1Item<'a> {
         remaining
     }
 
-    pub fn get_pointed(&self) -> Option<&Symbol> {
+    pub fn get_pointed(&self) -> Option<&Symbol<'_>> {
         self.prod.right.get(self.dot)
     }
 
@@ -121,7 +121,7 @@ mod tests {
     #[test]
     fn remaining() {
         let grammar = "S -> B B\nB -> b B|d";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
 
         let productions = &parsed_grammar.productions;
 
@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn lr1_closure() {
         let grammar = "S -> B B\nB -> b B|d";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
 
         let productions = &parsed_grammar.productions;
 
@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn lr1_closure_augmented() {
         let grammar = "S -> B B\nB -> b B|d";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let augmented = parsed_grammar.augment();
 
         let productions = &augmented.productions;
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn goto() {
         let grammar = "S -> B B\nB -> b B|d";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
 
         let productions = &parsed_grammar.productions;
 
@@ -306,7 +306,7 @@ mod tests {
     #[test]
     fn automaton() {
         let grammar = "S -> B B\nB -> b B|d";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
 
         let augmented = parsed_grammar.augment();
 

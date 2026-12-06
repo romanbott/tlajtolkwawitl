@@ -39,12 +39,9 @@ pub trait TreeBuilder {
     type Tree;
     type Node;
 
-    fn shift<'a, 'b>(
-        &'a mut self,
-        token: &'b Token,
-    ) -> Result<Option<Self::Node>, TreeBuilderError>;
-    fn reduce<'a, 'b>(
-        &'a mut self,
+    fn shift(&mut self, token: &Token) -> Result<Option<Self::Node>, TreeBuilderError>;
+    fn reduce(
+        &mut self,
         production: ProductionRef<'_>,
         children: Vec<Self::Node>,
     ) -> Result<Self::Node, TreeBuilderError>;
@@ -71,10 +68,7 @@ impl TreeBuilder for BasicTreeBuilder {
     type Tree = Node;
     type Node = Node;
 
-    fn shift<'a, 'b>(
-        &'a mut self,
-        token: &'b Token,
-    ) -> Result<Option<Self::Node>, TreeBuilderError> {
+    fn shift(&mut self, token: &Token) -> Result<Option<Self::Node>, TreeBuilderError> {
         Ok(Some(Node {
             symbol: token.tag.clone(),
             token: Some(token.clone()),
@@ -82,8 +76,8 @@ impl TreeBuilder for BasicTreeBuilder {
         }))
     }
 
-    fn reduce<'a, 'b>(
-        &'a mut self,
+    fn reduce(
+        &mut self,
         production: ProductionRef<'_>,
         children: Vec<Self::Node>,
     ) -> Result<Self::Node, TreeBuilderError> {

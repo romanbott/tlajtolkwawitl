@@ -20,9 +20,9 @@ pub enum Symbol<'a> {
     Epsilon,
 }
 
-impl<'a> Into<(String, String)> for &Symbol<'a> {
-    fn into(self) -> (String, String) {
-        match self {
+impl<'a> From<&Symbol<'a>> for (String, String) {
+    fn from(symbol: &Symbol<'a>) -> Self {
+        match symbol {
             Symbol::Terminal(s) => ("Terminal".to_string(), s.to_string()),
             Symbol::NonTerminal(s) => ("NonTerminal".to_string(), s.to_string()),
             Symbol::End => ("<END>".to_string(), "<END>".to_string()),
@@ -162,7 +162,7 @@ impl<'a> Grammar<'a> {
     /// A `Result` containing the parsed `Grammar` on success, or a `ParseGrammarError`
     /// on failure.
     #[allow(dead_code)]
-    pub fn from_str(s: &'a str) -> Result<Self, ParseGrammarError> {
+    pub fn parse_grammar(s: &'a str) -> Result<Self, ParseGrammarError> {
         let mut productions: Vec<Production> = Vec::new();
         let mut terminals: BTreeSet<Symbol> = BTreeSet::new();
 
@@ -410,7 +410,7 @@ impl<'a> Grammar<'a> {
         }
     }
 
-    fn get_productions_of_nt(&self, symbol: &Symbol) -> BTreeSet<&Production> {
+    fn get_productions_of_nt(&self, symbol: &Symbol) -> BTreeSet<&Production<'_>> {
         self.productions
             .iter()
             .filter(|p| p.left == *symbol)
@@ -429,7 +429,7 @@ impl<'a> Grammar<'a> {
             {
                 for prod in self.get_productions_of_nt(pointed) {
                     for symbol in &new_look_aheads {
-                        let new_item = LR1Item::from_prod_and_la(prod, symbol.clone());
+                        let new_item = LR1Item::from_prod_and_la(prod, *symbol);
 
                         if !items.contains(&new_item) {
                             worklist.insert(new_item);
@@ -525,7 +525,7 @@ mod tests {
         let grammar = r#"S -> s|
         T -> a c|b"#;
 
-        let parsed_grammar = Grammar::from_str(grammar);
+        let parsed_grammar = Grammar::parse_grammar(grammar);
 
         assert!(parsed_grammar.is_ok());
         let parsed_grammar = parsed_grammar.unwrap();
@@ -546,7 +546,7 @@ mod tests {
     fn simple_grammar_first() {
         let grammar = "S -> a S|b";
 
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let first_sets = parsed_grammar.get_first();
         #[allow(non_snake_case)]
         let first_S = first_sets.get(&Symbol::NonTerminal("S")).unwrap();
@@ -561,7 +561,7 @@ mod tests {
     fn simple_grammar_follow() {
         let grammar = "S -> a S|b";
 
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let follow_sets = parsed_grammar.get_follow();
         #[allow(non_snake_case)]
         let follow_S = follow_sets.get(&Symbol::NonTerminal("S")).unwrap();
@@ -573,7 +573,7 @@ mod tests {
     fn epsilon_production_first() {
         let grammar = "S -> ε|a";
 
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let first_sets = parsed_grammar.get_first();
         #[allow(non_snake_case)]
         let first_S = first_sets.get(&Symbol::NonTerminal("S")).unwrap();
@@ -590,7 +590,7 @@ mod tests {
 A -> a
 B -> b";
 
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let follow_sets = parsed_grammar.get_follow();
         #[allow(non_snake_case)]
         let follow_A = follow_sets.get(&Symbol::NonTerminal("A")).unwrap();
@@ -620,7 +620,7 @@ B -> b";
             term_prime  -> * factor term_prime | / factor term_prime | ε
             factor      -> ( expr ) | ID | NUM";
 
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let follow_sets = parsed_grammar.get_follow();
 
         let follow_relop = follow_sets.get(&Symbol::NonTerminal("relop")).unwrap();
@@ -630,14 +630,14 @@ B -> b";
     }
     #[test]
     fn start_symbol_skips_blank_and_comment_lines() {
-        let grammar = Grammar::from_str("\n// comment\nS -> a\n").unwrap();
+        let grammar = Grammar::parse_grammar("\n// comment\nS -> a\n").unwrap();
         assert_eq!(grammar.start, Symbol::NonTerminal("S"));
     }
 
     #[test]
     fn comments_only_grammar_is_empty() {
         assert_eq!(
-            Grammar::from_str("// only comments\n\n").unwrap_err(),
+            Grammar::parse_grammar("// only comments\n\n").unwrap_err(),
             ParseGrammarError::NoProductions
         );
     }

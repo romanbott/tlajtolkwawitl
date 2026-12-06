@@ -2,7 +2,6 @@ use core::fmt;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fmt::{Display, Formatter},
-    vec,
 };
 
 use crate::{
@@ -58,7 +57,7 @@ pub struct LALRConflict<'a> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LALRError<'a> {
-    Conflict(LALRConflict<'a>),
+    Conflict(Box<LALRConflict<'a>>),
 }
 
 impl fmt::Display for LALRError<'_> {
@@ -245,12 +244,12 @@ impl<'a> LALRAutomaton<'a> {
             );
 
             if !allowed {
-                return Err(LALRError::Conflict(LALRConflict {
+                return Err(LALRError::Conflict(Box::new(LALRConflict {
                     state: accept_key.0,
                     symbol: Symbol::End,
                     existing: existing.clone(),
                     incoming: LALRAction::Accept,
-                }));
+                })));
             }
         }
 
@@ -263,6 +262,7 @@ impl<'a> LALRAutomaton<'a> {
         })
     }
 
+    #[cfg(test)]
     fn accept(&self, mut input: Vec<Symbol<'a>>) -> Result<(), ParseError> {
         let mut state_stack = vec![self.initial_state];
         let mut stack = vec![];
@@ -282,7 +282,7 @@ impl<'a> LALRAutomaton<'a> {
                 Some(LALRAction::Reduce(production)) => {
                     let to_match = production.right.len();
 
-                    if let Some(_) = stack.strip_suffix(production.right.as_slice()) {
+                    if stack.strip_suffix(production.right.as_slice()).is_some() {
                         stack.truncate(stack.len() - to_match);
                         input.push(production.left);
                         state_stack.truncate(state_stack.len() - to_match);
@@ -299,7 +299,7 @@ impl<'a> LALRAutomaton<'a> {
                     let expected_symbols = self
                         .terminals
                         .iter()
-                        .filter(|s| self.table.get(&(*current_state, **s)).is_some())
+                        .filter(|s| self.table.contains_key(&(*current_state, **s)))
                         .map(Symbol::to_string)
                         .collect();
 
@@ -322,12 +322,12 @@ fn insert_action<'a>(
 ) -> Result<(), LALRError<'a>> {
     if let Some(existing) = table.get(&(state, symbol)) {
         if *existing != incoming {
-            return Err(LALRError::Conflict(LALRConflict {
+            return Err(LALRError::Conflict(Box::new(LALRConflict {
                 state,
                 symbol,
                 existing: existing.clone(),
                 incoming,
-            }));
+            })));
         }
         return Ok(());
     }
@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn lalr_automaton() {
         let grammar = "S -> B B\nB -> b B|d";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let augmented = parsed_grammar.augment();
 
         let lalr = LALRAutomaton::from_grammar(&augmented)
@@ -360,7 +360,7 @@ mod tests {
     #[test]
     fn lalr_accept() {
         let grammar = "S -> B B\nB -> b B|d";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let augmented = parsed_grammar.augment();
 
         let lalr = LALRAutomaton::from_grammar(&augmented)
@@ -416,9 +416,9 @@ mod tests {
     }
 
     #[test]
-    fn lalr_parse_adrian() {
+    fn lalr_parse_grammar() {
         let grammar = "S -> A A\nA -> a A | b";
-        let parsed_grammar = Grammar::from_str(grammar).unwrap();
+        let parsed_grammar = Grammar::parse_grammar(grammar).unwrap();
         let augmented = parsed_grammar.augment();
 
         let lalr = LALRAutomaton::from_grammar(&augmented)
@@ -471,7 +471,9 @@ mod tests {
 
     #[test]
     fn lalr_conflict_is_reported() {
-        let grammar = Grammar::from_str("E -> E PLUS E | n").unwrap().augment();
+        let grammar = Grammar::parse_grammar("E -> E PLUS E | n")
+            .unwrap()
+            .augment();
 
         assert!(matches!(
             LALRAutomaton::from_grammar(&grammar),

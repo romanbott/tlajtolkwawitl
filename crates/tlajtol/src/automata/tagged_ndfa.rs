@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::automata::{Arrow, NDFA, NDTable};
+use crate::automata::NDTable;
+
+use super::ndfa::TransitionTable;
 
 /// Represents a Tagged Non-deterministic Finite Automaton (NFA).
 /// The automaton is defined by a table of transitions, the starting state, and the final state.
@@ -12,6 +14,8 @@ pub struct TaggedNDFA {
     pub initial_state: usize,
     pub final_states: BTreeMap<usize, String>,
 }
+
+type TaggedWorklist = (TransitionTable, usize, BTreeMap<usize, String>);
 
 impl TaggedNDFA {
     #[allow(dead_code)]
@@ -35,7 +39,7 @@ impl TaggedNDFA {
         None
     }
 
-    pub fn worklist(&self) -> (Vec<Vec<(char, usize)>>, usize, BTreeMap<usize, String>) {
+    pub fn worklist(&self) -> TaggedWorklist {
         let initial_state = self
             .table
             .epsilon_closure(&BTreeSet::from([self.initial_state]));

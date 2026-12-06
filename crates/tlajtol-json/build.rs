@@ -10,7 +10,7 @@ fn main() {
     println!("cargo:rerun-if-changed={LEXER_SPEC}");
 
     let grammar_src = fs::read_to_string(GRAMMAR_SPEC).expect("read JSON grammar");
-    let grammar = Grammar::from_str(&grammar_src)
+    let grammar = Grammar::parse_grammar(&grammar_src)
         .expect("parse JSON grammar")
         .augment();
     let lalr = LALRAutomaton::from_grammar(&grammar)
