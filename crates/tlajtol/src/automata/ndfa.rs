@@ -629,12 +629,6 @@ mod tests {
         assert!(aut.accept("aaaacbc"));
         assert!(!aut.accept("aa"));
     }
-}
-
-#[cfg(test)]
-mod tests_adrian {
-
-    use super::*;
 
     #[test]
     fn test_plus() {
@@ -850,5 +844,31 @@ mod tests_adrian {
         assert!(ndfa.accept("1"));
         assert!(ndfa.accept("10"));
         assert!(!ndfa.accept("01"));
+    }
+
+    #[test]
+    fn optional_does_not_expose_inner_loop() {
+        let ndfa = NDFA::from_regex(r"a(xy+)?");
+
+        assert!(ndfa.accept("axy"));
+        assert!(ndfa.accept("axyyyy"));
+        // This should be rejected, because it doesnt have a 'x' after 'a'
+        assert!(!ndfa.accept("ay"));
+    }
+
+    #[test]
+    fn reject_leading_zero() {
+        let ndfa = NDFA::from_regex(r"0(\.[0-9]+)?");
+
+        assert!(!ndfa.accept("01"));
+    }
+
+    #[test]
+    fn optional_exponent_does_not_expose_digits() {
+        let ndfa = NDFA::from_regex(r"1([eE][+-]?[0-9]+)?");
+
+        assert!(ndfa.accept("1"));
+        assert!(ndfa.accept("1e10"));
+        assert!(!ndfa.accept("10"));
     }
 }
