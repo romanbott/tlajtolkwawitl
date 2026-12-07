@@ -70,6 +70,17 @@ impl JsonValue {
     pub fn is_null(&self) -> bool {
         matches!(self, Self::Null)
     }
+
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Self::Null => "null",
+            Self::Bool(_) => "boolean",
+            Self::Number(_) => "number",
+            Self::String(_) => "string",
+            Self::Array(_) => "array",
+            Self::Object(_) => "object",
+        }
+    }
 }
 
 #[cfg(test)]
@@ -101,5 +112,14 @@ mod tests {
         assert_eq!(JsonValue::Number(3.0).as_i64(), Some(3));
         assert_eq!(JsonValue::Number(3.5).as_i64(), None);
         assert_eq!(JsonValue::String("3".into()).as_i64(), None);
+    }
+    #[test]
+    fn type_names_are_stable() {
+        assert_eq!(JsonValue::Null.type_name(), "null");
+        assert_eq!(JsonValue::Bool(true).type_name(), "boolean");
+        assert_eq!(JsonValue::Number(0.0).type_name(), "number");
+        assert_eq!(JsonValue::String("x".into()).type_name(), "string");
+        assert_eq!(JsonValue::Array(vec![]).type_name(), "array");
+        assert_eq!(JsonValue::Object(vec![]).type_name(), "object");
     }
 }
